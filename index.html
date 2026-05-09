@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CMYKRGB Match 3 Deluxe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            /* 通常カラー */
+            --cyan: #00E5FF;
+            --magenta: #FF00FF;
+            --yellow: #FFEA00;
+            --black: #212121;
+            --red: #FF1744;
+            --green: #00E676;
+            --blue: #2979FF;
+
+            /* モノクロ用（明度を変えた7階調） */
+            --mono-0: #FFFFFF;
+            --mono-1: #DDDDDD;
+            --mono-2: #BBBBBB;
+            --mono-3: #999999;
+            --mono-4: #777777;
+            --mono-5: #444444;
+            --mono-6: #000000;
+        }
+
+        body {
+            background-color: #f3f4f6;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        /* 画面切り替え */
+        #title-screen { display: flex; }
+        #game-screen { display: none; }
+
+        .game-container-inner {
+            position: relative;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+        }
+
+        .gem {
+            position: absolute;
+            width: 11.5%;
+            height: 11.5%;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 30%;
+            font-weight: 900;
+            font-size: 1.4rem;
+            color: rgba(255, 255, 255, 0.95);
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            user-select: none;
+        }
+
+        .gem::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 30%;
+            box-shadow: inset -4px -4px 8px rgba(0,0,0,0.15), inset 4px 4px 8px rgba(255,255,255,0.3);
+            pointer-events: none;
+        }
+
+        /* モノクロモード用の調整 */
+        .mode-mono .gem {
+            color: #000;
+            text-shadow: none;
+        }
+        .mode-mono .gem-black { color: #fff; }
+
+        .gem-active {
+            transform: scale(1.1);
+            z-index: 50;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+            outline: 4px solid #3b82f6;
+        }
+
+        /* カラー定義 */
+        .gem-cyan { background-color: var(--cyan); }
+        .gem-magenta { background-color: var(--magenta); }
+        .gem-yellow { background-color: var(--yellow); }
+        .gem-black { background-color: var(--black); }
+        .gem-red { background-color: var(--red); }
+        .gem-green { background-color: var(--green); }
+        .gem-blue { background-color: var(--blue); }
+
+        /* モノクロ定義 */
+        .mode-mono .gem-cyan { background-color: var(--mono-0); }
+        .mode-mono .gem-magenta { background-color: var(--mono-1); }
+        .mode-mono .gem-yellow { background-color: var(--mono-2); }
+        .mode-mono .gem-black { background-color: var(--mono-6); }
+        .mode-mono .gem-red { background-color: var(--mono-3); }
+        .mode-mono .gem-green { background-color: var(--mono-4); }
+        .mode-mono .gem-blue { background-color: var(--mono-5); }
+
+        @keyframes popOut {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0); opacity: 0; }
+        }
+
+        .gem-pop {
+            animation: popOut 0.4s forwards ease-out;
+            z-index: 100;
+        }
+
+        .message-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95);
+            border: 2px solid #e5e7eb;
+            color: #1f2937;
+            padding: 24px;
+            border-radius: 16px;
+            display: none;
+            z-index: 2000;
+            text-align: center;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+
+        .menu-btn {
+            @apply w-full h-36 rounded-2xl font-bold transition-all active:scale-95 flex flex-col items-center justify-center shadow-sm border-2 border-transparent hover:border-blue-500 hover:bg-blue-50 px-4 text-center;
+        }
+
+        .high-score-label {
+            @apply text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded mt-1 font-black;
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="max-w-md w-full flex-col items-center animate-in fade-in duration-500">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-black text-gray-900 tracking-tighter mb-2 italic">CMYKRGB</h1>
+            <p class="text-gray-500 font-bold uppercase tracking-widest text-sm">Match 3 Puzzle</p>
+        </div>
+        
+        <div class="w-full grid grid-cols-2 gap-4">
+            <button onclick="startGame(1)" class="menu-btn bg-white">
+                <span class="text-3xl mb-2">🎨</span>
+                <div class="text-lg">モード 1</div>
+                <div class="text-[10px] text-gray-400 font-normal leading-tight">通常カラー</div>
+                <div id="hs-1" class="high-score-label">BEST: 0</div>
+            </button>
+            <button onclick="startGame(2)" class="menu-btn bg-white">
+                <span class="text-3xl font-black text-blue-500 mb-2">C</span>
+                <div class="text-lg">モード 2</div>
+                <div class="text-[10px] text-gray-400 font-normal leading-tight">カラー + 英字</div>
+                <div id="hs-2" class="high-score-label">BEST: 0</div>
+            </button>
+            <button onclick="startGame(3)" class="menu-btn bg-white">
+                <span class="text-3xl mb-2">🏁</span>
+                <div class="text-lg">モード 3</div>
+                <div class="text-[10px] text-gray-400 font-normal leading-tight">モノクロ</div>
+                <div id="hs-3" class="high-score-label">BEST: 0</div>
+            </button>
+            <button onclick="startGame(4)" class="menu-btn bg-white">
+                <span class="text-3xl font-black text-gray-400 mb-2">K</span>
+                <div class="text-lg">モード 4</div>
+                <div class="text-[10px] text-gray-400 font-normal leading-tight">モノクロ + 英字</div>
+                <div id="hs-4" class="high-score-label">BEST: 0</div>
+            </button>
+        </div>
+    </div>
+
+    <!-- ゲーム画面 -->
+    <div id="game-screen" class="max-w-md w-full">
+        <div class="flex justify-between items-center mb-6">
+            <button onclick="backToTitle()" class="p-2 hover:bg-gray-200 rounded-full transition-colors" title="タイトルに戻る">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="text-center">
+                <div id="mode-badge" class="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-600 mb-1">MODE 1</div>
+                <div id="score" class="text-3xl font-black text-gray-900 tabular-nums leading-none">000000</div>
+                <div id="timer" class="text-sm font-bold text-red-500 mt-1 uppercase tracking-widest">Time: 60s</div>
+            </div>
+            <div class="flex flex-col items-end">
+                <span class="text-[10px] font-bold text-gray-400 uppercase">Best</span>
+                <span id="current-hs" class="text-lg font-black text-yellow-600 leading-none">0</span>
+            </div>
+        </div>
+
+        <div id="game-container" class="relative">
+            <div id="grid-bg-container" class="game-container-inner p-1">
+                <!-- 背景グリッド (JSで動的に生成) -->
+                <div id="bg-grid-layout" class="grid grid-cols-8 grid-rows-8 w-full h-full gap-1 opacity-10"></div>
+                
+                <div id="gem-layer" class="absolute inset-0 p-1 pointer-events-none"></div>
+                <div id="interaction-layer" class="absolute inset-0 p-1"></div>
+            </div>
+
+            <div id="combo-display" class="absolute -top-4 -right-4 bg-yellow-400 text-white px-4 py-2 rounded-full font-black text-xl hidden shadow-lg transform rotate-12 z-[100]">
+                <span id="combo-count">0</span> COMBO!
+            </div>
+        </div>
+
+        <div class="mt-8 flex justify-center">
+            <button id="reset-btn" class="bg-white border-2 border-gray-200 hover:border-blue-500 hover:text-blue-500 px-10 py-3 rounded-2xl text-sm font-bold transition-all active:scale-95 shadow-sm uppercase tracking-widest">
+                Reset Board
+            </button>
+        </div>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="game-over" class="message-overlay" style="display: none; width: 80%; max-width: 320px;">
+        <h2 class="text-2xl font-black mb-1 italic">TIME UP!</h2>
+        <p id="final-score-label" class="text-4xl font-black text-blue-600 mb-4 tabular-nums">0</p>
+        <div id="new-record" class="hidden mb-4 bg-yellow-100 text-yellow-700 py-1 rounded-full text-sm font-black uppercase animate-bounce">New Record!</div>
+        <div class="flex flex-col gap-2">
+            <button onclick="restartGame()" class="bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition active:scale-95">RETRY</button>
+            <button onclick="backToTitle()" class="bg-gray-100 text-gray-600 py-3 rounded-xl font-bold hover:bg-gray-200 transition active:scale-95">TITLE</button>
+        </div>
+    </div>
+
+    <div id="message" class="message-overlay">
+        <h2 id="message-text" class="text-xl font-black mb-2">Shuffle!</h2>
+        <p class="text-gray-500 text-sm">No moves available.</p>
+    </div>
+
+    <script>
+        const GRID_SIZE = 8;
+        const GAME_TIME = 60;
+        const COLORS = ['cyan', 'magenta', 'yellow', 'black', 'red', 'green', 'blue'];
+        const SYMBOLS = {
+            'cyan': 'C',
+            'magenta': 'M',
+            'yellow': 'Y',
+            'black': 'K',
+            'red': 'R',
+            'green': 'G',
+            'blue': 'B'
+        };
+
+        // サウンド設定
+        const clearSound = new Audio('https://raw.githubusercontent.com/kono3478/sozai/main/Get1.mp3');
+        const highScoreSound = new Audio('https://raw.githubusercontent.com/kono3478/sozai/main/highscore.mp3');
+
+        const titleScreen = document.getElementById('title-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const gemLayer = document.getElementById('gem-layer');
+        const interactionLayer = document.getElementById('interaction-layer');
+        const scoreElement = document.getElementById('score');
+        const timerElement = document.getElementById('timer');
+        const comboDisplay = document.getElementById('combo-display');
+        const comboCountElement = document.getElementById('combo-count');
+        const resetBtn = document.getElementById('reset-btn');
+        const modeBadge = document.getElementById('mode-badge');
+        const bgGridLayout = document.getElementById('bg-grid-layout');
+        const currentHSElement = document.getElementById('current-hs');
+
+        let grid = [];
+        let score = 0;
+        let isProcessing = false;
+        let isGameActive = false;
+        let selectedGem = null;
+        let comboCount = 0;
+        let currentMode = 1;
+        let timeLeft = GAME_TIME;
+        let timerInterval = null;
+
+        // ハイスコア管理
+        function getHighScore(mode) {
+            return parseInt(localStorage.getItem(`cmykrgb_hs_mode_${mode}`) || '0');
+        }
+
+        function setHighScore(mode, score) {
+            const current = getHighScore(mode);
+            if (score > current) {
+                localStorage.setItem(`cmykrgb_hs_mode_${mode}`, score);
+                return true;
+            }
+            return false;
+        }
+
+        function updateTitleHighScores() {
+            for (let i = 1; i <= 4; i++) {
+                document.getElementById(`hs-${i}`).textContent = `BEST: ${getHighScore(i)}`;
+            }
+        }
+
+        // 背景グリッドの初期生成
+        for(let i=0; i<64; i++) {
+            const cell = document.createElement('div');
+            cell.className = "bg-gray-400 rounded-sm";
+            bgGridLayout.appendChild(cell);
+        }
+
+        class Gem {
+            constructor(r, c, color) {
+                this.r = r;
+                this.c = c;
+                this.color = color;
+                this.element = this.createElement();
+            }
+
+            createElement() {
+                const div = document.createElement('div');
+                div.className = `gem gem-${this.color}`;
+                
+                if (currentMode === 2 || currentMode === 4) {
+                    div.textContent = SYMBOLS[this.color];
+                }
+
+                this.updatePosition(div);
+                gemLayer.appendChild(div);
+                return div;
+            }
+
+            updatePosition(el = this.element) {
+                const size = 12.5; 
+                el.style.left = `${this.c * size}%`;
+                el.style.top = `${this.r * size}%`;
+            }
+
+            moveTo(r, c) {
+                this.r = r;
+                this.c = c;
+                this.updatePosition();
+            }
+
+            pop() {
+                this.element.classList.add('gem-pop');
+                setTimeout(() => {
+                    this.element.remove();
+                }, 400);
+            }
+        }
+
+        function startGame(mode) {
+            currentMode = mode;
+            titleScreen.style.display = 'none';
+            gameScreen.style.display = 'block';
+            gameOverScreen.style.display = 'none';
+            
+            gameScreen.classList.remove('mode-mono');
+            if (mode === 3 || mode === 4) {
+                gameScreen.classList.add('mode-mono');
+            }
+            
+            modeBadge.textContent = `MODE ${mode}`;
+            currentHSElement.textContent = getHighScore(mode);
+            
+            isGameActive = true;
+            timeLeft = GAME_TIME;
+            updateTimerDisplay();
+            startTimer();
+            initGame();
+        }
+
+        function restartGame() {
+            startGame(currentMode);
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            timerElement.textContent = `Time: ${timeLeft}s`;
+            if (timeLeft <= 10) {
+                timerElement.classList.add('animate-pulse');
+            } else {
+                timerElement.classList.remove('animate-pulse');
+            }
+        }
+
+        function endGame() {
+            clearInterval(timerInterval);
+            isGameActive = false;
+            isProcessing = true; // 操作を無効化
+            
+            const isNewRecord = setHighScore(currentMode, score);
+            if (isNewRecord) {
+                playHighScoreSound();
+            }
+            
+            document.getElementById('final-score-label').textContent = score;
+            document.getElementById('new-record').classList.toggle('hidden', !isNewRecord);
+            gameOverScreen.style.display = 'block';
+        }
+
+        function backToTitle() {
+            clearInterval(timerInterval);
+            isGameActive = false;
+            isProcessing = false;
+            gameScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            titleScreen.style.display = 'flex';
+            updateTitleHighScores();
+        }
+
+        function initGame() {
+            score = 0;
+            updateScore(0);
+            gemLayer.innerHTML = '';
+            interactionLayer.innerHTML = '';
+            grid = [];
+            isProcessing = false;
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                grid[r] = [];
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    let color;
+                    do {
+                        color = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    } while (
+                        (c >= 2 && grid[r][c-1] && grid[r][c-1].color === color && grid[r][c-2] && grid[r][c-2].color === color) ||
+                        (r >= 2 && grid[r-1] && grid[r-1][c] && grid[r-1][c].color === color && grid[r-2] && grid[r-2][c] && grid[r-2][c].color === color)
+                    );
+                    
+                    const gem = new Gem(r, c, color);
+                    grid[r][c] = gem;
+                    createInteractionZone(r, c);
+                }
+            }
+        }
+
+        function createInteractionZone(r, c) {
+            const div = document.createElement('div');
+            div.className = 'absolute';
+            div.style.width = '12.5%';
+            div.style.height = '12.5%';
+            div.style.left = `${c * 12.5}%`;
+            div.style.top = `${r * 12.5}%`;
+            div.style.cursor = 'pointer';
+            div.addEventListener('click', () => onCellClick(r, c));
+            interactionLayer.appendChild(div);
+        }
+
+        function updateScore(points) {
+            score += points;
+            scoreElement.textContent = score.toString().padStart(6, '0');
+        }
+
+        function playClearSound() {
+            clearSound.currentTime = 0;
+            clearSound.play().catch(e => console.log('Audio error:', e));
+        }
+
+        function playHighScoreSound() {
+            highScoreSound.currentTime = 0;
+            highScoreSound.play().catch(e => console.log('Audio error:', e));
+        }
+
+        async function onCellClick(r, c) {
+            if (isProcessing || !isGameActive) return;
+
+            const gem = grid[r][c];
+            if (selectedGem) {
+                const r2 = selectedGem.r;
+                const c2 = selectedGem.c;
+                
+                if (isAdjacent(r, c, r2, c2)) {
+                    selectedGem.element.classList.remove('gem-active');
+                    await swapGems(r, c, r2, c2);
+                    selectedGem = null;
+                } else {
+                    selectedGem.element.classList.remove('gem-active');
+                    if (r === r2 && c === c2) {
+                        selectedGem = null;
+                    } else {
+                        selectedGem = gem;
+                        selectedGem.element.classList.add('gem-active');
+                    }
+                }
+            } else {
+                selectedGem = gem;
+                selectedGem.element.classList.add('gem-active');
+            }
+        }
+
+        function isAdjacent(r1, c1, r2, c2) {
+            return (Math.abs(r1 - r2) === 1 && c1 === c2) || (Math.abs(c1 - c2) === 1 && r1 === r2);
+        }
+
+        async function swapGems(r1, c1, r2, c2) {
+            isProcessing = true;
+            const gem1 = grid[r1][c1];
+            const gem2 = grid[r2][c2];
+
+            gem1.moveTo(r2, c2);
+            gem2.moveTo(r1, c1);
+            grid[r1][c1] = gem2;
+            grid[r2][c2] = gem1;
+
+            await new Promise(r => setTimeout(r, 300));
+
+            const matches = findMatches();
+            if (matches.length > 0) {
+                comboCount = 0;
+                await processMatches();
+            } else {
+                gem1.moveTo(r1, c1);
+                gem2.moveTo(r2, c2);
+                grid[r1][c1] = gem1;
+                grid[r2][c2] = gem2;
+                await new Promise(r => setTimeout(r, 300));
+                isProcessing = false;
+            }
+        }
+
+        function findMatches() {
+            let matchedCoords = new Set();
+            for (let r = 0; r < GRID_SIZE; r++) {
+                let matchLen = 1;
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (c < GRID_SIZE - 1 && grid[r][c] && grid[r][c+1] && grid[r][c].color === grid[r][c+1].color) {
+                        matchLen++;
+                    } else {
+                        if (matchLen >= 3) for (let k = 0; k < matchLen; k++) matchedCoords.add(`${r},${c-k}`);
+                        matchLen = 1;
+                    }
+                }
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let matchLen = 1;
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    if (r < GRID_SIZE - 1 && grid[r][c] && grid[r+1][c] && grid[r][c].color === grid[r+1][c].color) {
+                        matchLen++;
+                    } else {
+                        if (matchLen >= 3) for (let k = 0; k < matchLen; k++) matchedCoords.add(`${r-k},${c}`);
+                        matchLen = 1;
+                    }
+                }
+            }
+            return Array.from(matchedCoords).map(s => {
+                const [r, c] = s.split(',').map(Number);
+                return {r, c};
+            });
+        }
+
+        async function processMatches() {
+            if (!isGameActive && comboCount === 0) return; // タイムアップ後は新たな連鎖のみ許容
+
+            const matches = findMatches();
+            if (matches.length === 0) {
+                isProcessing = false;
+                comboCount = 0;
+                comboDisplay.classList.add('hidden');
+                if (!hasAvailableMoves() && isGameActive) {
+                    showMessage("No Moves! Shuffling...");
+                    setTimeout(() => { initGame(); hideMessage(); }, 1500);
+                }
+                return;
+            }
+
+            // サウンド再生
+            playClearSound();
+
+            comboCount++;
+            if (comboCount > 1) {
+                comboCountElement.textContent = comboCount;
+                comboDisplay.classList.remove('hidden');
+            }
+
+            let basePoints = matches.length * 10;
+            let bonusMultiplier = matches.length === 4 ? 1.5 : (matches.length >= 5 ? 2.5 : 1);
+            updateScore(Math.floor(basePoints * bonusMultiplier * comboCount));
+
+            matches.forEach(m => {
+                if (grid[m.r][m.c]) {
+                    grid[m.r][m.c].pop();
+                    grid[m.r][m.c] = null;
+                }
+            });
+
+            await new Promise(r => setTimeout(r, 400));
+
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let emptyRow = GRID_SIZE - 1;
+                for (let r = GRID_SIZE - 1; r >= 0; r--) {
+                    if (grid[r][c] !== null) {
+                        const gem = grid[r][c];
+                        grid[r][c] = null;
+                        grid[emptyRow][c] = gem;
+                        gem.moveTo(emptyRow, c);
+                        emptyRow--;
+                    }
+                }
+                for (let r = emptyRow; r >= 0; r--) {
+                    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    const gem = new Gem(r - GRID_SIZE, c, color);
+                    grid[r][c] = gem;
+                    setTimeout(() => gem.moveTo(r, c), 10);
+                }
+            }
+
+            await new Promise(r => setTimeout(r, 400));
+            await processMatches();
+        }
+
+        function hasAvailableMoves() {
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (c < GRID_SIZE - 1 && checkPossibleMatch(r, c, r, c+1)) return true;
+                    if (r < GRID_SIZE - 1 && checkPossibleMatch(r, c, r+1, c)) return true;
+                }
+            }
+            return false;
+        }
+
+        function checkPossibleMatch(r1, c1, r2, c2) {
+            const color1 = grid[r1][c1].color;
+            const color2 = grid[r2][c2].color;
+            
+            const tempGridColors = grid.map(row => row.map(g => g.color));
+            tempGridColors[r1][c1] = color2;
+            tempGridColors[r2][c2] = color1;
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE - 2; c++) {
+                    if (tempGridColors[r][c] === tempGridColors[r][c+1] && tempGridColors[r][c] === tempGridColors[r][c+2]) return true;
+                }
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                for (let r = 0; r < GRID_SIZE - 2; r++) {
+                    if (tempGridColors[r][c] === tempGridColors[r+1][c] && tempGridColors[r][c] === tempGridColors[r+2][c]) return true;
+                }
+            }
+            return false;
+        }
+
+        function showMessage(text) {
+            document.getElementById('message-text').textContent = text;
+            document.getElementById('message').style.display = 'block';
+        }
+
+        function hideMessage() {
+            document.getElementById('message').style.display = 'none';
+        }
+
+        resetBtn.addEventListener('click', () => {
+            if (!isProcessing && isGameActive) initGame();
+        });
+
+        // 初期ロード
+        updateTitleHighScores();
+    </script>
+</body>
+</html>
